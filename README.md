@@ -60,7 +60,8 @@ The metrics (`M`) and colors (`C`) below the settings carry a comment naming whe
 | Description, branch and directory, pull requests, ports, remote, progress | Partial | No markdown or link underlines; progress uses the native bar. |
 | Group header menu | Partial | Edit Group Config, Open Docs and Delete Group are missing; mark read runs per workspace. The built-in Delete Group confirms and then closes the group's workspaces; a sidebar has no confirmation dialog, and `workspace.group.delete` only closes workspaces when given a JSON boolean, which a sidebar can't send. |
 | Settings-driven variants | Partial | Mirrored by hand in `SETTINGS`, see above. |
-| Status pills from `cmux set-status` | Not possible | Not in the sidebar's data. |
+| Status pills from `cmux set-status` | Not possible | Not in the sidebar's data. A fork can carry short per-workspace text in the progress label instead (`cmux set-progress 0 --label ...`), which the sidebar does see; with `sidebar.showProgress` off the built-in never draws it. [GraysonCAdams/cmux-sidebar](https://github.com/GraysonCAdams/cmux-sidebar) does this for a reply summary and a last-activity time. |
+| Title tooltip on hover | Not possible | `.help` is not rendered in custom sidebars. |
 | Notification preview line, muted state, media icons, shortcut hint pills, manual status glyph and its popover, checklist | Not possible | Not in the sidebar's data. |
 | Mute Workspace, Choose Custom Color, Move to Window, Copy Workspace Link, Remove Custom Name, Notifications submenu | Not possible | No socket verb for them, no window list, no stable link ID, or no custom-title flag in the data. |
 | Disabled menu items, checkmarks in the color palette, shortcuts shown in menus | Not possible | Runtime menu items have no disabled, checked or shortcut state. Items the built-in would show disabled are left out. |
