@@ -959,7 +959,7 @@ function groupHeader(groupId) {
       Divider(),
       Button("Rename Group…", () => setEditing({ id: "h:" + groupId, field: "group" })),
       Button(() => (g().pinned ? "Unpin Group" : "Pin Group"), () =>
-        cmux("workspace.group.action", { group_id: groupId, action: g().pinned ? "unpin" : "pin" })),
+        cmux(g().pinned ? "workspace.group.unpin" : "workspace.group.pin", { group_id: groupId })),
       Divider(),
       Button("Mark Group as Read", () => anchor() && cmux("workspace.action", { action: "mark_read", workspace_id: anchor().id })),
       Button("Mark Group as Unread", () => anchor() && cmux("workspace.action", { action: "mark_unread", workspace_id: anchor().id })),
@@ -968,8 +968,12 @@ function groupHeader(groupId) {
       Button("Mark All Workspaces in Group as Read", forMembers((wid) => cmux("workspace.action", { action: "mark_read", workspace_id: wid }))),
       Button("Mark All Workspaces in Group as Unread", forMembers((wid) => cmux("workspace.action", { action: "mark_unread", workspace_id: wid }))),
       Divider(),
-      Button("Ungroup Workspaces", () => cmux("workspace.group.action", { group_id: groupId, action: "ungroup" })),
-      Button("Delete Group", () => cmux("workspace.group.action", { group_id: groupId, action: "delete" })),
+      Button("Ungroup Workspaces", () => cmux("workspace.group.ungroup", { group_id: groupId })),
+      // Delete Group is left out. The built-in asks for confirmation and then
+      // closes the group's workspaces; a sidebar has no confirmation dialog,
+      // and workspace.group.delete closes workspaces only for a JSON boolean
+      // close_workspaces, which the sidebar's string-only cmux() params
+      // cannot carry (without it the verb just ungroups).
     ]);
 }
 

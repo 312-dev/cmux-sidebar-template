@@ -58,7 +58,7 @@ The metrics (`M`) and colors (`C`) below the settings carry a comment naming whe
 | Agent spinner | Partial | The native spinner, not cmux's spoke style. |
 | Drag to reorder, within and between groups; a header drags its whole group | Partial | The drop indicator is the runtime's lift animation rather than cmux's accent line. |
 | Description, branch and directory, pull requests, ports, remote, progress | Partial | No markdown or link underlines; progress uses the native bar. |
-| Group header menu | Partial | Edit Group Config and Open Docs are missing; mark read runs per workspace. |
+| Group header menu | Partial | Edit Group Config, Open Docs and Delete Group are missing; mark read runs per workspace. The built-in Delete Group confirms and then closes the group's workspaces; a sidebar has no confirmation dialog, and `workspace.group.delete` only closes workspaces when given a JSON boolean, which a sidebar can't send. |
 | Settings-driven variants | Partial | Mirrored by hand in `SETTINGS`, see above. |
 | Status pills from `cmux set-status` | Not possible | Not in the sidebar's data. |
 | Notification preview line, muted state, media icons, shortcut hint pills, manual status glyph and its popover, checklist | Not possible | Not in the sidebar's data. |
@@ -69,18 +69,20 @@ The metrics (`M`) and colors (`C`) below the settings carry a comment naming whe
 
 Click "Use this template" (or fork), then:
 
-1. Clone your copy and symlink the file into place, so edits show up without copying:
+1. Clone your copy and copy or symlink the file into place:
    ```sh
    ln -s "$PWD/sidebar.js" ~/.config/cmux/sidebars/my-sidebar.js
    ```
 2. Set `SETTINGS` to match your `cmux.json`.
 3. Change what you want. The file is laid out top to bottom as settings, metrics, colors, optimistic state, status logic, drag and drop, small builders, the workspace row, the group header, and the root view. Most visual changes are a constant in `M` or `C`, or a few lines in `workspaceRow`.
-4. Run `cmux sidebar validate my-sidebar` after each change. cmux reloads the sidebar when the file changes; `cmux sidebar reload` forces it.
+4. Run `cmux sidebar validate my-sidebar` after each change; it runs the file and reports the first error with a line number. cmux hot-reloads a sidebar when its file changes; through a symlink, run `cmux sidebar reload` if a save doesn't show up.
 
 A few things about the runtime that cost time to find out:
 
 - A node's padding is applied inside its own frame and background. To space a framed glyph or a filled badge from its neighbor, use a separate `Gap()` view, not padding.
 - There is no conditional view. `If(cond, build)` in this file is a keyed `ForEach` over zero or one item, and it works inside menus too.
+- `cmux(method, params)` sends every param as a string. cmux turns integer-looking strings into numbers and JSON array strings into arrays, and most verbs accept `"true"`/`"false"`, but a verb that insists on a JSON boolean can't be reached with one.
+- The custom-sidebar docs list `workspace.group.action` for group pin, unpin, ungroup and delete. On the desktop app in 0.65.2 that method doesn't exist (it is a mobile-only verb); use `workspace.group.pin`, `.unpin`, `.ungroup` and `.delete`.
 - `.font()` takes a size or a text-style name (`body`, `caption`, ...). It does not take a font family.
 - The data refreshes about once a second. The file keeps local overrides for select, close, reorder, rename and collapse so clicks feel instant, and each override clears itself once the data agrees.
 
