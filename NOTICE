@@ -1,0 +1,43 @@
+cmux-sidebar-template
+Copyright (C) 2026 the cmux-sidebar-template contributors
+
+sidebar.js is a derivative work of cmux, licensed under the GNU General
+Public License v3.0 or later (GPL-3.0-or-later). The full license text is in
+LICENSE.
+
+cmux
+  https://github.com/manaflow-ai/cmux
+  Copyright (c) 2024-present Manaflow, Inc. and the cmux contributors
+  Version: 0.65.2 (tag v0.65.2.2, commit 12023d89feb5425c766ba05e8d8e4cfc176e3991)
+  License: GPL-3.0-or-later (the macOS app, its packages and examples)
+
+The grouped drag-and-drop logic (handleMove and the flat entry list) and the
+optimistic-update pattern are adapted from:
+
+  Examples/CustomSidebars/workspaces.js
+
+Layout metrics, colors, menu labels, menu order and behavior were transcribed
+from these files of the macOS app:
+
+  Sources/Sidebar/AppKitList/Cells/SidebarWorkspaceRowCellView.swift
+  Sources/Sidebar/AppKitList/Cells/SidebarWorkspaceRowCommands.swift
+  Sources/Sidebar/AppKitList/Cells/SidebarWorkspaceRowSlotViews.swift
+  Sources/Sidebar/AppKitList/Cells/SidebarWorkspaceRowSupportViews.swift
+  Sources/Sidebar/AppKitList/Cells/SidebarGroupHeaderRowView.swift
+  Sources/Sidebar/SidebarAppearanceSupport.swift
+  Sources/Sidebar/SidebarCompactStatusGlyph.swift
+  Sources/Sidebar/SidebarCompactStatusGlyph+Resolve.swift
+  Sources/SidebarWorkspaceGroupHeaderMetrics.swift
+  Sources/SidebarWorkspaceGroupingMetrics.swift
+  Sources/WindowChromeMetrics.swift
+  Sources/WorkspaceTabColorSettings.swift
+  Packages/macOS/CmuxFoundation/Sources/CmuxFoundation/Color/CmuxAccentColor.swift
+  Packages/macOS/CmuxSidebar/Sources/CmuxSidebar/Layout/CustomSidebarDataContextBuilder.swift
+  Packages/macOS/CmuxSwiftRenderUI/Sources/CmuxSwiftRenderUI/Resources/SidebarRuntime.js
+  Packages/macOS/CmuxSwiftRenderUI/Sources/CmuxSwiftRenderUI/Runtime/SceneNodeView.swift
+  Packages/macOS/CmuxSwiftRenderUI/Sources/CmuxSwiftRenderUI/Sidebar/CustomSidebarContentView.swift
+
+No material from the BUSL-1.1 licensed parts of cmux (web/, workers/,
+services/ and cmux-tui/relays/) is included.
+
+This project is not affiliated with or endorsed by Manaflow, Inc.

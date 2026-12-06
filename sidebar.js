@@ -1,0 +1,1016 @@
+// A custom-sidebar replica of cmux's built-in workspace sidebar, meant as a
+// starting point for your own sidebar. See README.md.
+//
+// Copyright (C) 2026 the cmux-sidebar-template contributors.
+// This file is a derivative of cmux (https://github.com/manaflow-ai/cmux),
+// GPL-3.0-or-later. Layout metrics, colors, menu labels and behaviour are
+// transcribed from cmux v0.65.2.2; the grouped drag-and-drop logic is adapted
+// from cmux's Examples/CustomSidebars/workspaces.js. See NOTICE.
+//
+// This program is free software: you can redistribute it and/or modify it
+// under the terms of the GNU General Public License as published by the Free
+// Software Foundation, either version 3 of the License, or (at your option)
+// any later version. It is distributed WITHOUT ANY WARRANTY; see the GNU
+// General Public License for details: https://www.gnu.org/licenses/gpl-3.0.html
+//
+// Install:  cp sidebar.js ~/.config/cmux/sidebars/replica.js
+//           (cmux names a sidebar after its file, here "replica")
+// Use:      right-click the sidebar toggle button and pick "replica",
+//           or run `cmux sidebar select replica`.
+//
+// The built-in sidebar reads its settings (`sidebar.*` in cmux.json) directly.
+// A custom sidebar cannot: the data context carries no settings, so SETTINGS
+// below mirrors them. The defaults are cmux's own defaults; change a value here
+// to match a non-default cmux.json.
+//
+// Where each value comes from (paths in the cmux source tree):
+//   rows      Sources/Sidebar/AppKitList/Cells/SidebarWorkspaceRowCellView.swift
+//   headers   Sources/Sidebar/AppKitList/Cells/SidebarGroupHeaderRowView.swift,
+//             Sources/SidebarWorkspaceGroupHeaderMetrics.swift
+//   menus     Sources/Sidebar/AppKitList/Cells/SidebarWorkspaceRowCommands.swift
+//   colors    Sources/Sidebar/SidebarAppearanceSupport.swift,
+//             Sources/WorkspaceTabColorSettings.swift,
+//             Packages/macOS/CmuxFoundation/.../Color/CmuxAccentColor.swift
+//   status    Sources/Sidebar/SidebarCompactStatusGlyph.swift (+Resolve)
+
+// --- settings -------------------------------------------------------------------
+// Mirrors of the cmux.json keys named in each comment. Defaults are cmux's.
+const SETTINGS = {
+  // The data context does not say whether the window is light or dark; the few
+  // colors that are not semantic tokens (accent, washes) are picked from this.
+  colorScheme: "dark", // "dark" | "light"
+  // app.accentColor custom hex; null uses cmux blue.
+  accentHex: null,
+  // sidebar.compactAgentStatus: one status glyph before the title instead of
+  // the unread badge and the loading spinner.
+  compactAgentStatus: false,
+  // sidebar.compactStatusIcons: SF Symbol overrides keyed by state, e.g.
+  // { needsInput: "bell.fill", unseen: "circlebadge" }.
+  compactStatusIcons: {},
+  // sidebar.notificationBadgePosition / sidebar.loadingSpinnerPosition.
+  notificationBadgePosition: "leading", // "leading" | "trailing"
+  loadingSpinnerPosition: "leading", // "leading" | "trailing"
+  // sidebar.showAgentActivity: spinner while a coding agent is working.
+  showAgentActivity: true,
+  // sidebar.notificationBadgeColor: hex, or null for the accent.
+  notificationBadgeColorHex: null,
+  // Detail rows (sidebar.show*). The row only draws data the context carries.
+  showWorkspaceDescription: true,
+  showSSH: true,
+  showProgress: true,
+  showBranchDirectory: true,
+  showPullRequests: true,
+  showPorts: true,
+  // sidebar.iMessageMode: the latest conversation message under the title.
+  iMessageMode: false,
+  // workspace todo beta: adds the Status submenu to the row menu.
+  workspaceTodo: false,
+};
+
+// --- metrics (points, at the default sidebar.fontSize 12.5) -----------------------
+const M = {
+  // The custom-sidebar host already insets content 6 pt from each edge, which
+  // is the built-in rowOuterHorizontalPadding, and adds 8 pt above the first
+  // row that the built-in list does not have.
+  listTopCorrection: -8,
+  rowSpacing: 2, // NSTableView intercellSpacing
+  rowCornerRadius: 6,
+  rowPaddingVertical: 8, // first line starts 8 pt down, last ends 8 pt up
+  rowPaddingLeading: 10, // rowContentHorizontalPadding
+  rowPaddingTrailing: 10,
+  memberIndent: 12, // SidebarWorkspaceGroupingMetrics.memberIndent
+  railInset: 3, // rail x = background x + 4 - 1
+  railWidth: 3,
+  railVerticalInset: 5,
+  railCornerRadius: 1.5,
+  titleFontSize: 12.5,
+  // The built-in title is an NSTextField sized by its cell: 15 pt tall for
+  // 12.5 pt semibold, with the text drawn 2 pt in from the field's edge.
+  // SwiftUI Text is 1 pt taller and has no inset, so both are set explicitly.
+  titleLineHeight: 15,
+  textFieldInset: 2,
+  titleRowSpacing: 8, // gap between title-line items
+  titleRowSpacingSpinner: 6, // when a leading spinner sits before the title
+  detailSpacing: 4, // gap above each detail block
+  badgeSide: 16,
+  badgeFontSize: 9,
+  spinnerSide: 12,
+  accessoryFontSize: 9, // pin glyph
+  accessorySide: 13, // 9 + 4
+  closeSide: 16,
+  closeFontSize: 9,
+  compactGlyphFontSize: 11,
+  compactGlyphPullIn: 4, // glyph sits 4 pt into the leading padding
+  compactGlyphTitleSpacing: 5,
+  compactDotScale: 0.6, // built-in dots draw at 60% of the symbol size
+  descriptionFontSize: 10.5,
+  subtitleFontSize: 10,
+  detailFontSize: 10,
+  smallFontSize: 9,
+  branchIconSide: 12, // 9 + 3
+  branchIconGap: 3,
+  // Group header (SidebarWorkspaceGroupHeaderMetrics, base sizes).
+  headerCornerRadius: 4,
+  headerPaddingVertical: 5, // 16 pt plus frame + 10 = 26 pt header
+  headerPaddingTrailing: 10,
+  headerChevronFontSize: 9,
+  headerChevronFrame: 14,
+  headerIconFontSize: 11,
+  // Drawn size of the folder glyph. The built-in requests 11 pt but scales
+  // the symbol image into a 14 pt frame; SwiftUI at 11 pt measured 2 pt wider
+  // than the built-in on screen, and 9 pt matches it.
+  headerIconGlyphSize: 9,
+  headerIconFrame: 14,
+  headerPinFontSize: 9,
+  headerNameFontSize: 11,
+  headerUnreadFontSize: 10,
+  headerUnreadPadH: 5,
+  headerUnreadPadV: 1,
+  headerPlusFontSize: 11,
+  headerPlusFrame: 16,
+};
+
+// --- colors --------------------------------------------------------------------
+const DARK = SETTINGS.colorScheme !== "light";
+const C = {
+  // cmux blue: sRGB (0, 145, 255) dark, (0, 136, 255) light.
+  accent: SETTINGS.accentHex ?? (DARK ? "#0091FF" : "#0088FF"),
+  // Multi-selection: accent at 25%.
+  multiSelect: (SETTINGS.accentHex ?? (DARK ? "#0091FF" : "#0088FF")) + "40",
+  // Hover tracking needs a hoverBackground; the built-in rows have no hover
+  // wash, so the tracked color is transparent.
+  noWash: "#00000000",
+  // Group header whose anchor is selected: labelColor at 8%.
+  headerActive: DARK ? "#FFFFFF12" : "#00000012",
+  primary: "primary",
+  secondary: "secondary",
+  // Foregrounds on the selected (accent) row: white, at the built-in opacities.
+  selected: "white",
+  selected95: "#FFFFFFF2",
+  selected90: "#FFFFFFE6",
+  selected84: "#FFFFFFD6",
+  selected80: "#FFFFFFCC",
+  selected75: "#FFFFFFBF",
+  selected70: "#FFFFFFB3",
+  selected60: "#FFFFFF99",
+  selected55: "#FFFFFF8C",
+  selectedBadgeFill: "#FFFFFF40", // primary text at 25%
+  needsInput: "#FAB00A", // SidebarCompactStatusGlyph.needsInputColor
+  unseen: DARK ? "#0A84FF" : "#007AFF", // systemBlue
+  error: DARK ? "#FF453A" : "#FF3B30", // systemRed
+  merged: DARK ? "#BF5AF2" : "#AF52DE", // systemPurple
+};
+
+// The workspace color palette (WorkspaceTabColorSettings.originalPRPalette).
+const PALETTE = [
+  ["Red", "#C0392B"], ["Crimson", "#922B21"], ["Orange", "#A04000"],
+  ["Amber", "#7D6608"], ["Olive", "#4A5C18"], ["Green", "#196F3D"],
+  ["Teal", "#006B6B"], ["Aqua", "#0E6B8C"], ["Blue", "#1565C0"],
+  ["Navy", "#1A5276"], ["Indigo", "#283593"], ["Purple", "#6A1B9A"],
+  ["Magenta", "#AD1457"], ["Rose", "#880E4F"], ["Brown", "#7B3F00"],
+  ["Charcoal", "#3E4B5E"],
+];
+
+// Rail color: the workspace color brightened the way
+// WorkspaceTabColorSettings.brightenedForDarkAppearance does (forceBright is
+// on for the left-rail style), drawn at 95% opacity.
+function railColor(hex) {
+  const m = /^#?([0-9a-fA-F]{6})$/.exec(hex ?? "");
+  if (!m) return null;
+  const n = parseInt(m[1], 16);
+  const r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  let h = 0;
+  if (d > 0) {
+    if (max === r) h = ((g - b) / d) % 6;
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h /= 6;
+    if (h < 0) h += 1;
+  }
+  const s = max === 0 ? 0 : d / max;
+  const v = max;
+  const v2 = Math.min(1, Math.max(v, 0.62) + (1 - v) * 0.28);
+  const s2 = s <= 0.08 ? s : Math.min(1, s + (1 - s) * 0.12);
+  // HSV back to RGB.
+  const i = Math.floor(h * 6), f = h * 6 - i;
+  const p = v2 * (1 - s2), q = v2 * (1 - f * s2), t = v2 * (1 - (1 - f) * s2);
+  const [rr, gg, bb] = [[v2, t, p], [q, v2, p], [p, v2, t], [p, q, v2], [t, p, v2], [v2, p, q]][i % 6];
+  const to = (x) => Math.round(x * 255).toString(16).padStart(2, "0");
+  return "#" + to(rr) + to(gg) + to(bb) + "F2";
+}
+
+// --- optimistic UI ------------------------------------------------------------------
+// Each user action flips local state in the same frame; the cmux command runs
+// behind it and the data context (refreshed about once a second) reconciles.
+// Every override clears itself once the data agrees.
+let selectOverride = null;
+const [selectTick, setSelectTick] = signal(0);
+
+function isSelected(w) {
+  selectTick();
+  if (!w) return false;
+  if (selectOverride) {
+    if (data.selectedId() === selectOverride) selectOverride = null;
+    else return w.id === selectOverride;
+  }
+  return !!w.selected;
+}
+
+function selectWorkspace(id) {
+  if (!id) return;
+  selectOverride = id;
+  setSelectTick(selectTick() + 1);
+  cmux("workspace.select", { workspace_id: id });
+}
+
+const closedOverride = new Set();
+const [closeTick, setCloseTick] = signal(0);
+
+let orderOverride = null;
+const [orderTick, setOrderTick] = signal(0);
+
+function setOrderOverride(ids) {
+  orderOverride = ids;
+  setOrderTick(orderTick() + 1);
+}
+
+function visibleWorkspaces() {
+  closeTick();
+  orderTick();
+  let ws = data.workspaces() ?? [];
+  for (const id of Array.from(closedOverride)) {
+    if (!ws.some((w) => w.id === id)) closedOverride.delete(id);
+  }
+  ws = ws.filter((w) => !closedOverride.has(w.id));
+  if (orderOverride) {
+    const actual = ws.map((w) => w.id).join(",");
+    const wanted = orderOverride.filter((id) => ws.some((w) => w.id === id)).join(",");
+    if (actual === wanted) {
+      orderOverride = null;
+    } else {
+      const rank = new Map(orderOverride.map((id, i) => [id, i]));
+      ws = [...ws].sort((a, b) => (rank.get(a.id) ?? 1e9) - (rank.get(b.id) ?? 1e9));
+    }
+  }
+  return ws;
+}
+
+function closeWorkspace(id) {
+  closedOverride.add(id);
+  setCloseTick(closeTick() + 1);
+  cmux("workspace.close", { workspace_id: id });
+}
+
+// Multi-select: Cmd-click toggles, Shift-click extends over the visible order,
+// a plain click clears it and selects. Menu actions apply to the selection
+// when the clicked row is part of it.
+const multiSelected = new Set();
+const [multiTick, setMultiTick] = signal(0);
+let lastClickedId = null;
+
+function isMultiSelected(w) {
+  multiTick();
+  return !!w && multiSelected.has(w.id);
+}
+
+function clearMultiSelect() {
+  if (multiSelected.size === 0) return;
+  multiSelected.clear();
+  setMultiTick(multiTick() + 1);
+}
+
+function visibleRowIds() {
+  return flatEntries().filter((e) => e.kind === "ws").map((e) => e.wsId);
+}
+
+function handleRowClick(w, payload) {
+  const id = w.id;
+  if (payload && payload.cmd) {
+    if (multiSelected.has(id)) multiSelected.delete(id);
+    else multiSelected.add(id);
+    setMultiTick(multiTick() + 1);
+  } else if (payload && payload.shift && lastClickedId) {
+    const order = visibleRowIds();
+    const a = order.indexOf(lastClickedId);
+    const b = order.indexOf(id);
+    if (a >= 0 && b >= 0) {
+      for (const rid of order.slice(Math.min(a, b), Math.max(a, b) + 1)) multiSelected.add(rid);
+      setMultiTick(multiTick() + 1);
+    }
+  } else {
+    clearMultiSelect();
+    selectWorkspace(id);
+  }
+  lastClickedId = id;
+}
+
+function bulkIds(w) {
+  multiTick();
+  if (w && multiSelected.has(w.id)) return Array.from(multiSelected);
+  return w ? [w.id] : [];
+}
+
+const titleOverride = new Map();
+const [titleTick, setTitleTick] = signal(0);
+
+function displayTitle(w) {
+  titleTick();
+  if (!w) return "";
+  if (titleOverride.has(w.id)) {
+    const t = titleOverride.get(w.id);
+    if (w.title === t) titleOverride.delete(w.id);
+    else return t;
+  }
+  return w.title;
+}
+
+// Inline editors. A row being edited gets a new key (":edit" or ":desc"), so
+// the keyed list remounts it as an editor; Return commits, Escape cancels.
+const [editing, setEditing] = signal(null); // { id, field: "title"|"description"|"group" }
+
+const collapseOverride = new Map();
+const [collapseTick, setCollapseTick] = signal(0);
+
+function isCollapsed(g) {
+  collapseTick();
+  if (!g) return false;
+  if (collapseOverride.has(g.id)) {
+    const v = collapseOverride.get(g.id);
+    if (v === g.collapsed) collapseOverride.delete(g.id);
+    else return v;
+  }
+  return !!g.collapsed;
+}
+
+function toggleCollapse(g) {
+  const next = !isCollapsed(g);
+  collapseOverride.set(g.id, next);
+  setCollapseTick(collapseTick() + 1);
+  cmux(next ? "workspace.group.collapse" : "workspace.group.expand", { group_id: g.id });
+}
+
+// --- data helpers ------------------------------------------------------------------
+const groupById = (id) => (data.groups() ?? []).find((g) => g.id === id);
+const workspaceById = (id) => (data.workspaces() ?? []).find((w) => w.id === id);
+const membersOf = (id) => visibleWorkspaces().filter((w) => w.group === id);
+// The anchor workspace IS the group header; it has no row of its own.
+const memberRowsOf = (id) => {
+  const g = groupById(id);
+  return membersOf(id).filter((w) => !g || w.id !== g.anchorId);
+};
+const isAnchor = (w) => !!w && (data.groups() ?? []).some((g) => g.anchorId === w.id);
+
+// One flat entry list for the Reorderable: group headers (fixed) and rows.
+// A group renders at its anchor's position; pinned groups and pinned
+// ungrouped workspaces float to the top, as in the built-in list.
+const flatEntries = computed(() => {
+  const ws = visibleWorkspaces();
+  const groups = new Map((data.groups() ?? []).map((g) => [g.id, g]));
+  const ed = editing();
+  const suffix = (id) => (ed && ed.id === id ? ":" + ed.field : "");
+  const wsEntry = (w, groupId) => ({
+    kind: "ws",
+    id: w.id + suffix(w.id),
+    wsId: w.id,
+    editField: ed && ed.id === w.id ? ed.field : null,
+    groupId,
+  });
+  const groupSection = (g) => {
+    const hid = "h:" + g.id;
+    const out = [{ kind: "header", id: hid + suffix(hid), groupId: g.id, editField: ed && ed.id === hid ? ed.field : null }];
+    if (!isCollapsed(g)) {
+      for (const m of memberRowsOf(g.id)) out.push(wsEntry(m, g.id));
+    }
+    return out;
+  };
+  const pinned = [];
+  const rest = [];
+  const seen = new Set();
+  for (const w of ws) {
+    if (w.group && groups.has(w.group)) {
+      const g = groups.get(w.group);
+      const anchorHere = w.id === g.anchorId || !ws.some((x) => x.id === g.anchorId);
+      if (seen.has(g.id) || !anchorHere) continue;
+      seen.add(g.id);
+      (g.pinned ? pinned : rest).push(...groupSection(g));
+    } else if (!w.group) {
+      (w.pinned ? pinned : rest).push(wsEntry(w, null));
+    }
+  }
+  for (const g of groups.values()) {
+    if (!seen.has(g.id) && ws.some((x) => x.group === g.id)) {
+      seen.add(g.id);
+      (g.pinned ? pinned : rest).push(...groupSection(g));
+    }
+  }
+  return [...pinned, ...rest];
+});
+
+// --- status ------------------------------------------------------------------------
+// Compact status kind for a workspace, following SidebarCompactStatusGlyph's
+// precedence with the inputs the data context carries: agent sessions
+// (needs_input, working with running children, working, idle), pull requests
+// and the git branch. Error and waiting states come from agent status entries
+// the context does not expose, so they never appear here.
+function compactKind(w) {
+  if (!w) return "terminal";
+  const agents = (w.agents ?? []).filter((a) => a.status !== "ended");
+  let kind;
+  if (agents.some((a) => a.status === "needs_input")) kind = "needsInput";
+  else if (agents.some((a) => a.status === "working" && (a.children ?? []).some((c) => c.running))) kind = "subagents";
+  else if (agents.some((a) => a.status === "working")) kind = "running";
+  else if (w.pr && !w.pr.stale) kind = w.pr.status === "merged" ? "pullRequestMerged" : (w.pr.status === "closed" ? "pullRequestClosed" : "pullRequestOpen");
+  else if (agents.length > 0) kind = "idle";
+  else if (w.branch) kind = "branch";
+  else kind = "terminal";
+  // Unread turns a settled row "unseen"; louder states keep their glyph.
+  if ((w.unread ?? 0) > 0 && ["pullRequestOpen", "pullRequestMerged", "pullRequestClosed", "idle", "branch", "terminal"].includes(kind)) {
+    kind = "unseen";
+  }
+  return kind;
+}
+
+const GLYPH_SYMBOL = {
+  error: "exclamationmark.triangle.fill",
+  needsInput: "circle.fill",
+  subagents: "point.3.filled.connected.trianglepath.dotted",
+  running: "circle.fill",
+  waiting: "hourglass",
+  unseen: "circle.fill",
+  pullRequestOpen: "arrow.triangle.pull",
+  pullRequestMerged: "arrow.triangle.merge",
+  pullRequestClosed: "arrow.triangle.pull",
+  idle: "checkmark.circle",
+  branch: "arrow.triangle.branch",
+  terminal: null, // a plain terminal draws nothing unless configured
+};
+const DOT_KINDS = ["needsInput", "running", "unseen"];
+
+function glyphSymbol(kind) {
+  return SETTINGS.compactStatusIcons[kind] ?? GLYPH_SYMBOL[kind] ?? null;
+}
+
+function glyphSize(kind) {
+  const custom = SETTINGS.compactStatusIcons[kind] != null;
+  return M.compactGlyphFontSize * (!custom && DOT_KINDS.includes(kind) ? M.compactDotScale : 1);
+}
+
+function glyphColor(kind, selected) {
+  if (selected) return C.selected95;
+  switch (kind) {
+    case "error": return C.error;
+    case "needsInput": return C.needsInput;
+    case "unseen": return C.unseen;
+    case "pullRequestMerged": return C.merged;
+    default: return C.secondary;
+  }
+}
+
+// Group header roll-up: the loudest attention state among the workspaces the
+// header stands for (the anchor while expanded, every member when collapsed).
+const GROUP_RANK = { error: 0, needsInput: 1, subagents: 2, running: 3, waiting: 4, unseen: 5 };
+function groupKind(g) {
+  if (!g) return null;
+  const ids = isCollapsed(g) ? membersOf(g.id).map((w) => w.id) : [g.anchorId];
+  let best = null;
+  for (const id of ids) {
+    const k = compactKind(workspaceById(id));
+    if (GROUP_RANK[k] === undefined) continue;
+    if (best === null || GROUP_RANK[k] < GROUP_RANK[best]) best = k;
+  }
+  return best;
+}
+
+const agentRunning = (w) => SETTINGS.showAgentActivity && (w?.agents ?? []).some((a) => a.status === "working");
+
+// --- drop resolution -----------------------------------------------------------------
+// `index` is the dragged row's slot in the flat list (headers included).
+// `extra.side` resolves the ambiguous boundary slot ("above" nests with the row
+// above, "below" with the row below). Dragging a header moves its whole group.
+function handleMove(id, index, extra) {
+  const ws = visibleWorkspaces();
+
+  if (extra && extra.block && id.startsWith("h:")) {
+    const gid = id.slice(2);
+    const memberIds = new Set(membersOf(gid).map((w) => w.id));
+    const entries = flatEntries().filter((e) => e.id !== id && e.groupId !== gid);
+    const nextEntry = entries.slice(index).find((e) => e.kind === "ws" || e.kind === "header");
+    const nextId = nextEntry
+      ? (nextEntry.kind === "header" ? groupById(nextEntry.groupId)?.anchorId : nextEntry.wsId)
+      : null;
+    const anchorId = groupById(gid)?.anchorId;
+    const blockIds = ws.map((x) => x.id).filter((x) => memberIds.has(x));
+    if (anchorId && blockIds.includes(anchorId)) {
+      blockIds.splice(blockIds.indexOf(anchorId), 1);
+      blockIds.unshift(anchorId);
+    }
+    const rest = ws.map((x) => x.id).filter((x) => !memberIds.has(x));
+    let insertAt = nextId ? rest.indexOf(nextId) : rest.length;
+    if (insertAt < 0) insertAt = rest.length;
+    const full = [...rest.slice(0, insertAt), ...blockIds, ...rest.slice(insertAt)];
+    setOrderOverride(full);
+    cmux("workspace.reorder_many", { workspace_ids: JSON.stringify(full) });
+    return;
+  }
+
+  const dragged = ws.find((w) => w.id === id);
+  if (!dragged) return;
+
+  multiTick();
+  const bulk = multiSelected.has(id) && multiSelected.size > 1;
+  const movingIds = bulk ? visibleRowIds().filter((rid) => multiSelected.has(rid) || rid === id) : [id];
+  const moving = new Set(movingIds);
+
+  const entries = flatEntries().filter((e) => e.id !== id);
+  let prev = null;
+  for (let i = index - 1; i >= 0; i -= 1) {
+    const e = entries[i];
+    if (e.kind === "ws" && moving.has(e.wsId)) continue;
+    prev = e;
+    break;
+  }
+  const stays = (e) => !(e.kind === "ws" && moving.has(e.wsId));
+  const nextEntry = entries.slice(index).find((e) => {
+    if (e.kind === "header") return !moving.has(groupById(e.groupId)?.anchorId);
+    return e.kind === "ws" && stays(e);
+  });
+  const nextAny = entries.slice(index).find(stays) ?? null;
+  const nextRefId = nextEntry
+    ? (nextEntry.kind === "header" ? groupById(nextEntry.groupId)?.anchorId : nextEntry.wsId)
+    : null;
+  const nextWorkspace = nextRefId ? ws.find((w) => w.id === nextRefId) : null;
+
+  let container;
+  if (extra && extra.side === "below") {
+    container = nextAny && nextAny.kind === "ws" ? nextAny.groupId : null;
+  } else {
+    container = prev ? prev.groupId : null;
+    if (prev && prev.kind === "header") {
+      const g = groupById(prev.groupId);
+      if (g && isCollapsed(g) && dragged.group !== g.id) container = null;
+    }
+  }
+
+  for (const rid of movingIds) {
+    const row = ws.find((w) => w.id === rid);
+    if (!row) continue;
+    if ((row.group ?? null) !== container) {
+      if (container) cmux("workspace.group.add", { group_id: container, workspace_id: rid });
+      else cmux("workspace.group.remove", { workspace_id: rid });
+    }
+  }
+
+  if (bulk) {
+    const rest = ws.map((x) => x.id).filter((x) => !moving.has(x));
+    let insertAt = nextWorkspace ? rest.indexOf(nextWorkspace.id) : rest.length;
+    if (insertAt < 0) insertAt = rest.length;
+    const full = [...rest.slice(0, insertAt), ...movingIds, ...rest.slice(insertAt)];
+    setOrderOverride(full);
+    cmux("workspace.reorder_many", { workspace_ids: JSON.stringify(full) });
+    clearMultiSelect();
+    return;
+  }
+
+  if (nextWorkspace) {
+    const from = ws.findIndex((w) => w.id === dragged.id);
+    const before = ws.findIndex((w) => w.id === nextWorkspace.id);
+    cmux("workspace.reorder", { workspace_id: id, index: from < before ? before - 1 : before });
+  } else {
+    cmux("workspace.reorder", { workspace_id: id, index: ws.length - 1 });
+  }
+  clearMultiSelect();
+}
+
+// --- small builders -------------------------------------------------------------------
+// Conditional view: mounts `build()` while `cond()` is true and removes it
+// otherwise. The runtime has no conditional helper, but a keyed ForEach over
+// zero or one item gives exactly that, and works inside menus too.
+function If(cond, build) {
+  return ForEach({ items: () => (cond() ? [true] : []), key: () => "on" }, () => build());
+}
+
+function homeShortened(path) {
+  return (path ?? "").replace(/^\/Users\/[^/]+(?=\/|$)/, "~");
+}
+
+// Fixed horizontal gap. Gaps are separate views because a node's padding is
+// applied inside its own frame and background (see SceneBoxStyle), so padding
+// cannot space a framed glyph or a filled badge from its neighbor.
+function Gap(width) {
+  return Rectangle().fill("clear").frame({ width, height: 1 });
+}
+
+// Unread count badge: a 16 pt circle, accent fill (white 25% on the selected
+// row), 9 pt semibold count.
+function unreadBadge(w) {
+  return ZStack({}, [
+    Circle({ size: M.badgeSide })
+      .fill(() => (isSelected(w()) ? C.selectedBadgeFill : (SETTINGS.notificationBadgeColorHex ?? C.accent))),
+    Text(() => String(w()?.unread ?? "")).font(M.badgeFontSize).weight("semibold").color(C.selected),
+  ]).frame({ width: M.badgeSide, height: M.badgeSide });
+}
+
+// Agent activity spinner (native indeterminate progress indicator).
+function spinner() {
+  return ProgressView().frame({ width: M.spinnerSide, height: M.spinnerSide });
+}
+
+// --- workspace row --------------------------------------------------------------------
+// Right-click menu, in the built-in order (SidebarWorkspaceRowMenuBuilder).
+// Items whose presence depends on live state (group membership, a color, a
+// description, a remote) are wrapped in If() so the menu tracks the data.
+// Items the built-in shows disabled are left out: menu items here have no
+// disabled state.
+function workspaceMenu(w, entry) {
+  const id = () => w()?.id;
+  const multi = () => bulkIds(w()).length > 1;
+  const each = (fn) => () => { for (const wid of bulkIds(w())) fn(wid); };
+  const act = (action, extra) => each((wid) => cmux("workspace.action", { action, workspace_id: wid, ...(extra ?? {}) }));
+  const label = (many, one) => () => (multi() ? many : one);
+  const notAnchor = () => !isAnchor(w());
+  return [
+    Button(() => (w()?.pinned ? (multi() ? "Unpin Workspaces" : "Unpin Workspace") : (multi() ? "Pin Workspaces" : "Pin Workspace")),
+      () => act(w()?.pinned ? "unpin" : "pin")()),
+    Button("New Empty Workspace Group", () => cmux("workspace.group.create", { name: "" })),
+    // A group's anchor is the group header, so it gets no group items.
+    If(notAnchor, () => Button(label("New Group from Selection", "New Group from Workspace"), () => {
+      cmux("workspace.group.create", { name: "", child_workspace_ids: JSON.stringify(bulkIds(w())) });
+      clearMultiSelect();
+    })),
+    If(() => notAnchor() && (data.groups() ?? []).length > 0, () => Menu("Move to Group", [
+      ForEach({ items: () => (data.groups() ?? []).filter((g) => g.id !== w()?.group), key: (g) => g.id }, (g) =>
+        Button(() => g()?.name ?? "", each((wid) => cmux("workspace.group.add", { group_id: g().id, workspace_id: wid })))),
+    ])),
+    If(() => notAnchor() && !!w()?.group, () => Button("Remove from Group",
+      each((wid) => cmux("workspace.group.remove", { workspace_id: wid })))),
+    Divider(),
+    If(() => SETTINGS.workspaceTodo, () => Group([
+      Menu("Status", [
+        ...[["todo", "To Do"], ["working", "Working"], ["needs-attention", "Needs Attention"], ["review", "Review"], ["done", "Done"]]
+          .map(([lane, text]) => Button(text, () => cmux("workspace.status.set", { workspace_id: id(), status: lane }))),
+        Divider(),
+        Button("Automatic", () => cmux("workspace.status.set", { workspace_id: id(), status: "auto" })),
+      ]),
+      Button(label("Mark Workspaces as Done", "Mark Workspace as Done"),
+        each((wid) => cmux("workspace.status.set", { workspace_id: wid, status: "done" }))),
+      Divider(),
+    ])),
+    Button("Rename Workspace…", () => setEditing({ id: id(), field: "title" })),
+    Button("Edit Workspace Description…", () => setEditing({ id: id(), field: "description" })),
+    If(() => !!w()?.description, () => Button("Clear Workspace Description", act("clear_description"))),
+    If(() => !!w()?.remote, () => Group([
+      Divider(),
+      Button(label("Reconnect Workspaces", "Reconnect Workspace"), each((wid) => cmux("workspace.remote.reconnect", { workspace_id: wid }))),
+      Button(label("Disconnect Workspaces", "Disconnect Workspace"), each((wid) => cmux("workspace.remote.disconnect", { workspace_id: wid }))),
+    ])),
+    Menu("Workspace Color", [
+      If(() => !!w()?.color, () => Group([Button("Clear Color", act("clear_color")), Divider()])),
+      ...PALETTE.map(([name, hex]) => Button(name, act("set_color", { color: hex }))),
+    ]),
+    Divider(),
+    Button("Move Up", act("move_up")),
+    Button("Move Down", act("move_down")),
+    Button("Move to Top", act("move_top")),
+    Divider(),
+    Button(label("Close Workspaces", "Close Workspace"), () => {
+      for (const wid of bulkIds(w())) closeWorkspace(wid);
+      clearMultiSelect();
+    }),
+    Button("Close Other Workspaces", act("close_others")),
+    Button("Close Workspaces Below", act("close_below")),
+    Button("Close Workspaces Above", act("close_above")),
+    Divider(),
+    If(() => (w()?.unread ?? 0) > 0, () => Button(label("Mark Workspaces as Read", "Mark Workspace as Read"), act("mark_read"))),
+    If(() => !((w()?.unread ?? 0) > 0), () => Button(label("Mark Workspaces as Unread", "Mark Workspace as Unread"), act("mark_unread"))),
+    Button(label("Clear Latest Notifications", "Clear Latest Notification"),
+      each((wid) => cmux("notification.clear", { workspace_id: wid }))),
+    Divider(),
+    Button(label("Copy Workspace IDs", "Copy Workspace ID"), () =>
+      clipboard.write(bulkIds(w()).map((wid) => "workspace_id=" + wid).join("\n\n"))),
+    If(() => !multi() && !!w()?.directory, () => Button("Show in Finder", () => openURL("file://" + encodeURI(w().directory)))),
+  ];
+}
+
+// One detail line under the title, mounted only while `text()` is non-empty.
+function detailLine(text, style) {
+  return If(() => !!text(), () =>
+    Text(text)
+      .font(style.size)
+      .weight(style.weight ?? "regular")
+      .monospaced(style.mono ?? false)
+      .color(style.color)
+      .lineLimit(style.lines ?? 1)
+      .truncation(style.truncation ?? "tail")
+      .paddingTop(M.detailSpacing)
+      .paddingLeading(M.textFieldInset)
+      .frame({ maxWidth: "infinity" }));
+}
+
+function workspaceRow(w, entry) {
+  const sel = () => isSelected(w());
+  const multiSel = () => isMultiSelected(w());
+  const compact = SETTINGS.compactAgentStatus;
+  const kind = () => compactKind(w());
+  const glyphShown = () => compact && glyphSymbol(kind()) !== null;
+  const unread = () => (w()?.unread ?? 0) > 0;
+  const running = () => !compact && agentRunning(w());
+  const spinnerAt = (side) => () => running() && SETTINGS.loadingSpinnerPosition === side;
+  // A spinner on the same side takes the slot from the badge.
+  const badgeAt = (side) => () => !compact && unread() && SETTINGS.notificationBadgePosition === side && !spinnerAt(side)();
+  const fg = (selColor, color) => () => (sel() ? selColor : color);
+  const sec = (selColor) => fg(selColor, C.secondary);
+
+  const titleLine = HStack({ spacing: 0 }, [
+    // Leading slot: unread badge or agent spinner, then the gap to the title.
+    If(badgeAt("leading"), () => Group([unreadBadge(w), Gap(M.titleRowSpacing)])),
+    If(spinnerAt("leading"), () => Group([spinner(), Gap(M.titleRowSpacingSpinner)])),
+    // Pinned workspace marker.
+    If(() => !!w()?.pinned, () => Group([
+      Image("pin.fill").font(M.accessoryFontSize).color(sec(C.selected80))
+        .frame({ width: M.accessorySide, height: M.accessorySide }),
+      Gap(M.titleRowSpacing),
+    ])),
+    // Compact agent status glyph (sidebar.compactAgentStatus).
+    If(glyphShown, () => Group([
+      Image(() => glyphSymbol(kind()) ?? "circle")
+        .font(() => glyphSize(kind()))
+        .color(() => glyphColor(kind(), sel()))
+        .frame({ width: M.compactGlyphFontSize, height: M.compactGlyphFontSize }),
+      Gap(M.compactGlyphTitleSpacing),
+    ])),
+    Text(() => displayTitle(w()))
+      .font(M.titleFontSize).weight("semibold")
+      .color(fg(C.selected, C.primary))
+      .lineLimit(1).truncation("tail")
+      .paddingLeading(M.textFieldInset)
+      .frame({ maxWidth: "infinity", height: M.titleLineHeight }),
+    // Trailing slot (always reserved, as the built-in reserves it for the
+    // close button): badge or spinner at rest, close button on hover.
+    Gap(M.titleRowSpacing),
+    ZStack({}, [
+      If(badgeAt("trailing"), () => unreadBadge(w).hideOnHover()),
+      If(spinnerAt("trailing"), () => spinner().hideOnHover()),
+      Image("xmark").font(M.closeFontSize).weight("medium").color(sec(C.selected70))
+        .frame({ width: M.closeSide, height: M.closeSide })
+        .showOnHover()
+        .onTap(() => closeWorkspace(w().id)),
+    ]).frame({ width: M.closeSide, height: M.closeSide }),
+  ]);
+
+  const details = VStack({ spacing: 0 }, [
+    titleLine,
+    SETTINGS.showWorkspaceDescription
+      ? detailLine(() => w()?.description ?? "", { size: M.descriptionFontSize, color: sec(C.selected84), lines: 12 })
+      : null,
+    SETTINGS.iMessageMode
+      ? detailLine(() => w()?.latestMessage ?? "", { size: M.subtitleFontSize, color: sec(C.selected80), lines: 2 })
+      : null,
+    SETTINGS.showSSH
+      ? detailLine(() => (w()?.remote ? w().remote.target + "  " + (w().remote.connected ? "Connected" : w().remote.state) : ""),
+          { size: M.detailFontSize, mono: true, color: sec(C.selected80), truncation: "middle" })
+      : null,
+    SETTINGS.showProgress
+      ? If(() => !!w()?.progress, () => VStack({ spacing: 2 }, [
+          ProgressView({ value: () => w()?.progress?.value ?? 0 }).frame({ maxWidth: "infinity" }),
+          Text(() => w()?.progress?.label ?? "").font(M.smallFontSize).color(sec(C.selected60)).lineLimit(1),
+        ]).paddingTop(M.detailSpacing))
+      : null,
+    SETTINGS.showBranchDirectory
+      ? If(() => !!(w()?.branch || w()?.directory), () => HStack({ spacing: 0 }, [
+          If(() => !!w()?.branch, () => Group([
+            Image("arrow.triangle.branch").font(M.smallFontSize).color(sec(C.selected60))
+              .frame({ width: M.branchIconSide, height: M.branchIconSide }),
+            Gap(M.branchIconGap),
+          ])),
+          Text(() => {
+            const x = w();
+            if (!x) return "";
+            const branch = x.branch ? x.branch + (x.dirty ? "*" : "") : "";
+            const dir = homeShortened(x.directory);
+            return branch && dir ? branch + " · " + dir : (branch || dir);
+          }).font(M.detailFontSize).monospaced().color(sec(C.selected75)).lineLimit(1).truncation("tail"),
+          Spacer({ minLength: 0 }),
+        ]).paddingTop(M.detailSpacing))
+      : null,
+    SETTINGS.showPullRequests
+      ? ForEach({ items: () => (w()?.prs ?? []), key: (pr) => pr.url ?? String(pr.number) }, (pr) =>
+          HStack({ spacing: 4 }, [
+            Image(() => (pr()?.status === "merged" ? "arrow.triangle.merge" : "arrow.triangle.pull"))
+              .font(M.detailFontSize).color(sec(C.selected75)),
+            Text(() => (pr()?.label ?? "PR") + " #" + (pr()?.number ?? "")).font(M.detailFontSize).weight("semibold").color(sec(C.selected75)),
+            Text(() => pr()?.status ?? "").font(M.detailFontSize).weight("semibold").color(sec(C.selected75)),
+            Spacer({ minLength: 0 }),
+          ]).paddingTop(M.detailSpacing).cursor("pointer").onTap(() => pr()?.url && openURL(pr().url)))
+      : null,
+    SETTINGS.showPorts
+      ? If(() => (w()?.ports ?? []).length > 0, () => HStack({ spacing: 4 }, [
+          ForEach({ items: () => (w()?.ports ?? []), key: (p) => String(p) }, (p) =>
+            Text(() => ":" + p()).font(M.detailFontSize).monospaced().color(sec(C.selected75))
+              .cursor("pointer").onTap(() => openURL("http://localhost:" + p()))),
+          Spacer({ minLength: 0 }),
+        ]).paddingTop(M.detailSpacing))
+      : null,
+  ].filter(Boolean))
+    // The rail occupies railInset + railWidth of the leading padding; a
+    // compact glyph pulls 4 pt further into it.
+    .paddingLeading(() => M.rowPaddingLeading - M.railInset - M.railWidth - (glyphShown() ? M.compactGlyphPullIn : 0))
+    .paddingTrailing(M.rowPaddingTrailing)
+    .paddingVertical(M.rowPaddingVertical)
+    .frame({ maxWidth: "infinity" });
+
+  // Left color rail: 3 pt wide, 3 pt in from the row's left edge, 5 pt short
+  // of its top and bottom, in the brightened workspace color. The row HStack
+  // is fixed to its ideal height so the rail's infinite max height resolves to
+  // the row's height.
+  const rail = HStack({ spacing: 0 }, [
+    RoundedRectangle({ cornerRadius: M.railCornerRadius })
+      .fill(() => railColor(w()?.color) ?? "clear")
+      .frame({ width: M.railWidth, maxHeight: "infinity" }),
+  ])
+    .paddingVertical(M.railVerticalInset)
+    .paddingLeading(M.railInset);
+
+  return HStack({ spacing: 0, alignment: "top" }, [rail, details])
+    .fixedSize("vertical")
+    .cornerRadius(M.rowCornerRadius)
+    .background(() => (sel() ? C.accent : (multiSel() ? C.multiSelect : null)))
+    .hoverBackground(() => (sel() ? C.accent : (multiSel() ? C.multiSelect : C.noWash)))
+    .marginLeading(() => (entry().groupId ? M.memberIndent : 0))
+    .frame({ maxWidth: "infinity" })
+    .block(() => (entry().groupId ? "h:" + entry().groupId : null))
+    .dragSet(() => (multiSel() ? "multi" : null))
+    .onTap((payload) => handleRowClick(w(), payload))
+    .onDoubleTap(() => setEditing({ id: w().id, field: "title" }))
+    .contextMenu(workspaceMenu(w, entry));
+}
+
+// In-place editor for a row's title or description, in the row's own box.
+function workspaceEditRow(w, entry, field) {
+  const isTitle = field === "title";
+  return HStack({ spacing: 0 }, [
+    TextField(() => (isTitle ? w()?.title : w()?.description) ?? "", {
+      placeholder: isTitle ? "Workspace name" : "Workspace description",
+      onSubmit: (t) => {
+        const text = (t ?? "").trim();
+        const wid = w()?.id;
+        if (wid && isTitle) {
+          if (text) {
+            titleOverride.set(wid, text);
+            setTitleTick(titleTick() + 1);
+            cmux("workspace.action", { action: "rename", workspace_id: wid, title: text });
+          } else {
+            cmux("workspace.action", { action: "clear_name", workspace_id: wid });
+          }
+        } else if (wid) {
+          cmux("workspace.action", text
+            ? { action: "set_description", workspace_id: wid, description: text }
+            : { action: "clear_description", workspace_id: wid });
+        }
+        setEditing(null);
+      },
+      onCancel: () => setEditing(null),
+    }).font(isTitle ? M.titleFontSize : M.descriptionFontSize).weight(isTitle ? "semibold" : "regular"),
+  ])
+    .paddingLeading(M.rowPaddingLeading)
+    .paddingTrailing(M.rowPaddingTrailing)
+    .paddingVertical(M.rowPaddingVertical)
+    .cornerRadius(M.rowCornerRadius)
+    .background(C.accent)
+    .marginLeading(() => (entry().groupId ? M.memberIndent : 0))
+    .frame({ maxWidth: "infinity" });
+}
+
+// --- group header -----------------------------------------------------------------------
+function groupHeader(groupId) {
+  const g = () => groupById(groupId) ?? { id: groupId, name: "", collapsed: false, pinned: false };
+  const anchor = () => workspaceById(g().anchorId);
+  const active = () => isSelected(anchor());
+  const compact = SETTINGS.compactAgentStatus;
+  const rolled = () => (compact ? groupKind(g()) : null);
+  const glyphOn = () => rolled() !== null && glyphSymbol(rolled()) !== null;
+  // Unread count of the anchor workspace; never shown in compact mode.
+  const unreadOn = () => !compact && (anchor()?.unread ?? 0) > 0;
+  const members = () => membersOf(groupId).map((w) => w.id);
+  const forMembers = (fn) => () => { for (const wid of members()) fn(wid); };
+
+  return HStack({ spacing: 0 }, [
+    If(() => !!g().pinned, () => Group([
+      Image("pin.fill").font(M.headerPinFontSize).weight("semibold").color(C.secondary)
+        .frame({ width: M.headerIconFrame, height: M.headerIconFrame }),
+      Gap(4),
+    ])),
+    Image(() => (isCollapsed(g()) ? "chevron.right" : "chevron.down"))
+      .font(M.headerChevronFontSize).weight("semibold").color(C.secondary)
+      .frame({ width: M.headerChevronFrame, height: M.headerChevronFrame })
+      .onTap(() => toggleCollapse(g())),
+    Gap(4),
+    Image(() => g().icon ?? "folder.fill")
+      .font(M.headerIconGlyphSize).weight("semibold")
+      .color(() => g().color ?? C.secondary)
+      .frame({ width: M.headerIconFrame, height: M.headerIconFrame }),
+    Gap(6),
+    Text(() => g().name)
+      .font(M.headerNameFontSize).weight("semibold")
+      .color(C.primary).opacity(() => (active() ? 1 : 0.9))
+      .lineLimit(1).truncation("tail")
+      .paddingLeading(M.textFieldInset),
+    // Anchor unread count: a capsule, 5 pt / 1 pt padding, 10 pt semibold.
+    If(unreadOn, () => Group([
+      Gap(6),
+      Text(() => String(anchor()?.unread ?? ""))
+        .font(M.headerUnreadFontSize).weight("semibold").color(C.selected)
+        .paddingHorizontal(M.headerUnreadPadH)
+        .paddingVertical(M.headerUnreadPadV)
+        .background(SETTINGS.notificationBadgeColorHex ?? C.accent)
+        .cornerRadius(8),
+    ])),
+    // Compact mode: the rolled-up status glyph in the badge's place.
+    If(glyphOn, () => Group([
+      Gap(6),
+      Image(() => glyphSymbol(rolled() ?? "idle") ?? "circle")
+        .font(() => glyphSize(rolled() ?? "idle"))
+        .color(() => glyphColor(rolled(), false))
+        .frame({ width: M.headerIconFontSize, height: M.headerIconFontSize }),
+    ])),
+    Spacer({ minLength: 4 }),
+    Image("plus").font(M.headerPlusFontSize).weight("medium").color(C.secondary)
+      .frame({ width: M.headerPlusFrame, height: M.headerPlusFrame })
+      .help("New workspace in group")
+      .showOnHover()
+      .onTap(() => cmux("workspace.group.new_workspace", { group_id: groupId })),
+  ])
+    .paddingTrailing(M.headerPaddingTrailing)
+    .paddingVertical(M.headerPaddingVertical)
+    .cornerRadius(M.headerCornerRadius)
+    .background(() => (active() ? C.headerActive : null))
+    .hoverBackground(() => (active() ? C.headerActive : C.noWash))
+    .frame({ maxWidth: "infinity" })
+    .fixed()
+    .block("h:" + groupId)
+    .onTap(() => { clearMultiSelect(); selectWorkspace(anchor()?.id); })
+    .contextMenu([
+      Button("New Workspace in Group", () => cmux("workspace.group.new_workspace", { group_id: groupId })),
+      Divider(),
+      Button("Rename Group…", () => setEditing({ id: "h:" + groupId, field: "group" })),
+      Button(() => (g().pinned ? "Unpin Group" : "Pin Group"), () =>
+        cmux("workspace.group.action", { group_id: groupId, action: g().pinned ? "unpin" : "pin" })),
+      Divider(),
+      Button("Mark Group as Read", () => anchor() && cmux("workspace.action", { action: "mark_read", workspace_id: anchor().id })),
+      Button("Mark Group as Unread", () => anchor() && cmux("workspace.action", { action: "mark_unread", workspace_id: anchor().id })),
+      Button("Clear Latest Notifications", () => anchor() && cmux("notification.clear", { workspace_id: anchor().id })),
+      Divider(),
+      Button("Mark All Workspaces in Group as Read", forMembers((wid) => cmux("workspace.action", { action: "mark_read", workspace_id: wid }))),
+      Button("Mark All Workspaces in Group as Unread", forMembers((wid) => cmux("workspace.action", { action: "mark_unread", workspace_id: wid }))),
+      Divider(),
+      Button("Ungroup Workspaces", () => cmux("workspace.group.action", { group_id: groupId, action: "ungroup" })),
+      Button("Delete Group", () => cmux("workspace.group.action", { group_id: groupId, action: "delete" })),
+    ]);
+}
+
+// Same geometry as groupHeader, with the name editable.
+function groupEditRow(groupId) {
+  const g = () => groupById(groupId);
+  return HStack({ spacing: 0 }, [
+    Image(() => (isCollapsed(g()) ? "chevron.right" : "chevron.down"))
+      .font(M.headerChevronFontSize).weight("semibold").color(C.secondary)
+      .frame({ width: M.headerChevronFrame, height: M.headerChevronFrame }),
+    Gap(4),
+    Image(() => g()?.icon ?? "folder.fill")
+      .font(M.headerIconGlyphSize).weight("semibold").color(() => g()?.color ?? C.secondary)
+      .frame({ width: M.headerIconFrame, height: M.headerIconFrame }),
+    Gap(6),
+    TextField(() => g()?.name ?? "", {
+      placeholder: "Group name",
+      onSubmit: (t) => {
+        const name = (t ?? "").trim();
+        if (name) cmux("workspace.group.rename", { group_id: groupId, name });
+        setEditing(null);
+      },
+      onCancel: () => setEditing(null),
+    }).font(M.headerNameFontSize).weight("semibold"),
+  ])
+    .paddingTrailing(M.headerPaddingTrailing)
+    .paddingVertical(M.headerPaddingVertical)
+    .cornerRadius(M.headerCornerRadius)
+    .background(C.headerActive)
+    .frame({ maxWidth: "infinity", minHeight: 26 })
+    .fixed();
+}
+
+// --- root -------------------------------------------------------------------------------
+sidebar(() =>
+  VStack({ spacing: 0 }, [
+    Reorderable(
+      { items: flatEntries, key: (e) => e.id, spacing: M.rowSpacing, onMove: handleMove },
+      (e) => {
+        const entry = e(); // kind, ids and edit field are fixed per key
+        if (entry.kind === "header") {
+          return entry.editField ? groupEditRow(entry.groupId) : groupHeader(entry.groupId);
+        }
+        const w = () => workspaceById(entry.wsId);
+        return entry.editField ? workspaceEditRow(w, e, entry.editField) : workspaceRow(w, e);
+      }
+    ),
+  ]).paddingTop(M.listTopCorrection)
+);
