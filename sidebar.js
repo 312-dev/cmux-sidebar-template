@@ -756,7 +756,12 @@ function workspaceRow(w, entry) {
         .showOnHover()
         .onTap(() => closeWorkspace(w().id)),
     ]).frame({ width: M.closeSide, height: M.closeSide }),
-  ]);
+  ])
+    // The built-in centers its badges, spinner, pin and close button on the
+    // first line (SidebarWorkspaceRowCellView places each at firstLineCenter)
+    // without letting them grow it, so the 16 pt accessories overhang the
+    // 15 pt line instead of making the row taller.
+    .frame({ maxWidth: "infinity", height: M.titleLineHeight });
 
   const details = VStack({ spacing: 0 }, [
     titleLine,
