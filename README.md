@@ -2,10 +2,6 @@
 
 A custom sidebar for [cmux](https://github.com/manaflow-ai/cmux) that copies the built-in workspace sidebar as closely as the custom-sidebar runtime allows: same row heights, insets, color rail, selection, group headers, status glyphs and right-click menus. It is meant as a starting point. Fork it, change the parts you care about, and keep everything else looking like cmux.
 
-![Built-in sidebar on the left, this replica on the right](screenshots/side-by-side.png)
-
-The built-in sidebar is on the left and this replica on the right, both showing the same window with compact agent status turned on. Separate shots: [built-in](screenshots/builtin.png), [replica](screenshots/replica.png). All three are 2x Retina captures.
-
 Tested with cmux 0.65.2 (build 113, tag `v0.65.2.2`). Custom sidebars are a beta feature; the runtime may change in later releases.
 
 ## Install
