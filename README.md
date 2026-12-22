@@ -4,6 +4,10 @@ A custom sidebar for [cmux](https://github.com/manaflow-ai/cmux) that copies the
 
 Tested with cmux 0.65.2 (build 113, tag `v0.65.2.2`). Custom sidebars are a beta feature; the runtime may change in later releases.
 
+<img src="pictures/sidebar.png" width="278" alt="The sidebar with three groups, a selected workspace, branches, pull requests and an unread badge">
+
+The names in the picture are made up.
+
 ## Install
 
 ```sh
